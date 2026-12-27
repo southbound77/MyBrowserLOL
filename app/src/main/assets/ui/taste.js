@@ -1,20 +1,23 @@
 // The algorithm. One user, on the phone, no server. Learns from what you search, open, stay on, like and dislike.
 'use strict';
 class Taste {
-  constructor(store) { this.store = store; const d = store.get('taste', null) || {}; this.d = {terms: {}, links: {}, hosts: {}, src: {}, q: [], seen: {}, yes: null, no: null, ny: 0, nn: 0, ...d}; this.on = store.get('learn', true); }
+  constructor(store) { this.store = store; const d = store.get('taste', null) || {}; this.d = {terms: {}, links: {}, hosts: {}, src: {}, q: [], seen: {}, yes: null, no: null, ny: 0, nn: 0, say: {}, ...d}; this.d.q = this.d.q.filter(x => x.q); [...this.d.q].reverse().forEach(x => this.hear(x.q)); this.on = store.get('learn', true); }
   get strength() { return this.store.get('strength', 50) / 100; }
   get surprise() { return this.store.get('surprise', 20) / 100; }
+  // Remembers how a word is really spelled, since terms are stored as stems.
+  hear(s) { for (const w of plainWords(s)) this.d.say[stem(w)] = w; }
+  word(k) { return this.d.say[k] || k; }
   save() { clearTimeout(this.t); this.t = setTimeout(() => this.store.set('taste', this.d), 400); }
   // Interests fade: half their weight is gone after 30 days unless you come back to them.
   val(e) { return e ? e.w * Math.pow(.5, (Date.now() - e.t) / 2592e6) : 0; }
   bump(map, k, by, asked) { if (!k) return; map[k] = {w: Math.max(-12, Math.min(40, this.val(map[k]) + by)), t: Date.now(), n: (map[k]?.n || 0) + 1, ...(map[k]?.q || asked ? {q: 1} : {})}; }
-  prune() { for (const [m, n] of [[this.d.terms, 900], [this.d.hosts, 400], [this.d.links, 1500], [this.d.seen, 1500]]) { const k = Object.keys(m); if (k.length > n * 1.2) k.sort((a, b) => Math.abs(m[b].w ? this.val(m[b]) : m[b]) - Math.abs(m[a].w ? this.val(m[a]) : m[a])).slice(n).forEach(x => delete m[x]); } }
+  prune() { for (const [m, n] of [[this.d.terms, 900], [this.d.hosts, 400], [this.d.links, 1500], [this.d.seen, 1500]]) { const k = Object.keys(m); if (k.length > n * 1.2) k.sort((a, b) => Math.abs(m[b].w ? this.val(m[b]) : m[b]) - Math.abs(m[a].w ? this.val(m[a]) : m[a])).slice(n).forEach(x => delete m[x]); } for (const k in this.d.say) if (!this.d.terms[k]) delete this.d.say[k]; }
   searched(q, kind) { const P = this.d; P.q = P.q.filter(x => x.q !== q.raw); P.q.unshift({q: q.raw, k: kind, t: Date.now()}); P.q.length = Math.min(P.q.length, 300);
-    if (this.on) { q.terms.forEach(t => this.bump(P.terms, t, 1, true)); this.tie(q.terms, .5); this.prune(); } this.save(); }
+    if (this.on) { this.hear(q.plain); q.terms.forEach(t => this.bump(P.terms, t, 1, true)); this.tie(q.terms, .5); this.prune(); } this.save(); }
   tie(ts, by) { ts = [...new Set(ts)].slice(0, 8); for (let i = 0; i < ts.length; i++) for (let j = i + 1; j < ts.length; j++) this.bump(this.d.links, [ts[i], ts[j]].sort().join(' '), by); }
   act(r, q, by) { // by: open 1.5, stayed 2, save 4, like 5, dislike -6, bounced -.7
     const P = this.d; P.seen[keyOf(r.url)] = Date.now(); if (!this.on) return this.save();
-    const t = [...new Set(tokens(r.title + ' ' + (r.snip || '').slice(0, 200)))].slice(0, 14); const qt = q?.terms || [];
+    const t = [...new Set(tokens(r.title + ' ' + (r.snip || '').slice(0, 200)))].slice(0, 14); const qt = q?.terms || []; this.hear(r.title + ' ' + (r.snip || '').slice(0, 200));
     t.filter(w => !/^\d+$/.test(w)).forEach(w => this.bump(P.terms, w, by * (qt.includes(w) ? .5 : .28))); this.bump(P.hosts, r.host, by * .6); this.bump(P.src, r.src, by * .3);
     if (by > 0) this.tie([...qt, ...tokens(r.title).slice(0, 5)], by * .3);
     if (r.vec) this.look(r.vec, by); this.prune(); this.save(); }
@@ -35,8 +38,8 @@ class Taste {
   pick(list) { const s = list.reduce((a, x) => a + x[1], 0); let r = Math.random() * s; for (const x of list) if ((r -= x[1]) <= 0) return x[0]; return list[0]?.[0]; }
   // Fresh searches for the For you page: a strong interest, often with something it was linked to, and sometimes a wild card.
   ideas(n = 4) { const top = this.top(30); if (!top.length) return []; const out = new Set(); let guard = 0;
-    while (out.size < n && guard++ < 40) { const a = this.pick(top); const p = this.partners(a); const b = Math.random() < .3 + this.surprise * .5 ? this.pick(top.map(x => [x[0], 1])) : p[Math.floor(Math.random() * Math.min(4, p.length))]; out.add(b && b !== a && Math.random() < .7 ? `${a} ${b}` : a); } return [...out]; }
+    while (out.size < n && guard++ < 40) { const a = this.pick(top); const p = this.partners(a); const b = Math.random() < .3 + this.surprise * .5 ? this.pick(top.map(x => [x[0], 1])) : p[Math.floor(Math.random() * Math.min(4, p.length))]; out.add(b && b !== a && Math.random() < .7 ? `${this.word(a)} ${this.word(b)}` : this.word(a)); } return [...out]; }
   // Past searches worth mixing into this one: shares a word, or shares a learned link; otherwise the most recent.
   past(q, n = 2) { const seen = new Set([q.raw]); const near = new Set(q.terms.flatMap(t => this.partners(t).slice(0, 5))); const c = this.d.q.filter(x => !seen.has(x.q)).map((x, i) => { const t = tokens(x.q); return {x, t, s: t.filter(w => q.terms.includes(w)).length * 3 + t.filter(w => near.has(w)).length * 2 + 1 / (1 + i / 4)}; }).sort((a, b) => b.s - a.s); return c.slice(0, n).map(c => ({q: c.x.q, extra: c.t.filter(w => !q.terms.includes(w)).slice(0, 2).join(' ')})).filter(c => c.extra); }
-  reset() { this.d = {terms: {}, links: {}, hosts: {}, src: {}, q: this.d.q, seen: {}, yes: null, no: null, ny: 0, nn: 0}; this.save(); }
+  reset() { this.d = {terms: {}, links: {}, hosts: {}, src: {}, q: this.d.q, seen: {}, yes: null, no: null, ny: 0, nn: 0, say: {}}; this.save(); }
 }

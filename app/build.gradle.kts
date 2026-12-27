@@ -7,8 +7,8 @@ android {
         applicationId = "com.southbound77.mybrowserlol"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a,armeabi-v7a").split(",") }
     }
     signingConfigs {

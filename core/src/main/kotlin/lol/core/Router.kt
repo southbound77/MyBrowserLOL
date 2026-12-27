@@ -51,11 +51,12 @@ class Router(private val cache: File, private val asset: (String) -> ByteArray, 
         val want = q["p"].orEmpty().split('\u0001').filter { it.isNotBlank() }; val not = q["n"].orEmpty().split('\u0001').filter { it.isNotBlank() }
         val any = q["a"].orEmpty().split('\u0001').filter { it.isNotBlank() } // at least one of these
         val at = want.map { Page.has(low, it) }; val hit = any.map { Page.has(low, it) }.firstOrNull { it >= 0 }
-        val ok = at.all { it >= 0 } && (any.isEmpty() || hit != null) && not.none { Page.has(low, it) >= 0 }
+        val barred = not.any { Page.has(low, it) >= 0 }
+        val ok = at.all { it >= 0 } && (any.isEmpty() || hit != null) && !barred
         // norm() keeps length except where whitespace was already collapsed, so the offset lines up
         val snip = (hit ?: at.firstOrNull { it >= 0 })?.let { text.substring(minOf(text.length, max0(it - 90)), minOf(text.length, it + 130)) }
-        if (!ok && r.truncated) return json(mapOf("ok" to null))
-        return json(mapOf("ok" to ok, "snip" to snip, "title" to Page.title(html)))
+        if (!ok && !barred && r.truncated) return json(mapOf("ok" to null))
+        return json(mapOf("ok" to ok, "barred" to barred, "snip" to snip, "title" to Page.title(html)))
     }
     private fun max0(i: Int) = if (i < 0) 0 else i
 

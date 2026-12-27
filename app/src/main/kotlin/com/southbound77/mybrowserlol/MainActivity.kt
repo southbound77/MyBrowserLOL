@@ -37,7 +37,7 @@ import kotlin.math.max
 private const val HOME = "https://mybrowserlol.internal"
 
 class MainActivity : Activity() {
-    private class Tab(val id: Int, val web: WebView)
+    private class Tab(val id: Int, val web: WebView, var from: Tab? = null) // from: the tab that opened this one
 
     private lateinit var root: FrameLayout
     private lateinit var ui: WebView            // search, results, settings: our own pages only
@@ -63,7 +63,8 @@ class MainActivity : Activity() {
         browser.visibility = View.GONE
         setContentView(root)
         ui.loadUrl("$HOME/ui/index.html")
-        handleIntent(intent)
+        // After Android restarts us, the old link is still in the intent; it was already opened once.
+        if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handleIntent(intent)
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); handleIntent(i) }
     private fun handleIntent(i: Intent?) {
@@ -142,7 +143,7 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#0A2134"))
         address = EditText(context).apply { setSingleLine(); textSize = 15f; setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#A3BFD3")); hint = "Search or address"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI; imeOptions = EditorInfo.IME_ACTION_GO; setSelectAllOnFocus(true); setBackgroundColor(Color.parseColor("#163A55")); setPadding((14 * dp).toInt(), 0, (14 * dp).toInt(), 0)
-            setOnEditorActionListener { _, _, _ -> val t = text.toString().trim(); hideKeys(); if (t.isNotEmpty()) { if (Regex("^(https?://\\S+|[\\w-]+(\\.[\\w-]+)+(/\\S*)?)$").matches(t)) current?.web?.loadUrl(if (t.startsWith("http")) t else "https://$t") else { hidePage(); tell("search", t) } }; true } }
+            setOnEditorActionListener { _, _, _ -> val t = text.toString().trim(); hideKeys(); if (t.isNotEmpty()) { if (Regex("^(https?://\\S+|[\\w-]+(\\.[\\w-]+)+(:\\d+)?([/?#]\\S*)?)$", RegexOption.IGNORE_CASE).matches(t)) current?.web?.loadUrl(if (Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(t)) t else "https://$t") else { hidePage(); tell("search", t) } }; true } }
         addView(LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL
             addView(address, LinearLayout.LayoutParams(0, (42 * dp).toInt(), 1f).apply { setMargins((10 * dp).toInt(), (7 * dp).toInt(), 0, (7 * dp).toInt()) })
             addView(barButton("↻", "Reload") { current?.web?.reload() }, LinearLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt())) })
@@ -161,7 +162,7 @@ class MainActivity : Activity() {
     private fun menu() { val w = current?.web ?: return; val u = w.url ?: return
         val desk = w.settings.userAgentString.contains("X11")
         val items = listOf<Pair<String, () -> Unit>>("Save this page" to { tell("save", mapOf("url" to u, "title" to w.title)); toast("Saved") }, "Find on page" to { find(w) }, "Share" to { share(u) }, "Copy link" to { copy(u) },
-            "Look for old versions" to { open("https://web.archive.org/web/*/$u") }, (if (desk) "Mobile site" else "Desktop site") to { w.settings.userAgentString = if (desk) mobileAgent else "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"; w.settings.useWideViewPort = true; w.settings.loadWithOverviewMode = !desk; w.reload() },
+            "Look for old versions" to { open("https://web.archive.org/web/*/$u", current) }, (if (desk) "Mobile site" else "Desktop site") to { w.settings.userAgentString = if (desk) mobileAgent else "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"; w.settings.useWideViewPort = true; w.settings.loadWithOverviewMode = !desk; w.reload() },
             "Open in another browser" to { runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(u)), "Open with")) }; Unit }, "Close tab" to { current?.let { drop(it) }; hidePage() })
         AlertDialog.Builder(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show() }
     private fun find(w: WebView) { val e = EditText(this).apply { setSingleLine() }
@@ -176,9 +177,9 @@ class MainActivity : Activity() {
                 .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, n).addRequestHeader("Cookie", CookieManager.getInstance().getCookie(u) ?: "")); toast("Downloading $n") }.onFailure { toast("Couldn't download that") }
     }
 
-    fun open(u: String) { val s = if (u.startsWith("http://") || u.startsWith("https://")) u else return
-        while (tabs.size >= 12) drop(tabs.first { it != current }) // keep memory sane on phones
-        val t = Tab(nextId++, page()); tabs.add(t); show(t); t.web.loadUrl(s) }
+    private fun open(u: String, from: Tab? = null) { val s = if (u.startsWith("http://") || u.startsWith("https://")) u else return
+        makeRoom(); val t = Tab(nextId++, page(), from); tabs.add(t); show(t); t.web.loadUrl(s) }
+    private fun makeRoom() { while (tabs.size >= 12) drop(tabs.first { it != current }) } // keep memory sane on phones
 
     /** The phone's own browser name, minus the "embedded view" marker that makes some sites refuse to load. */
     private val mobileAgent by lazy { WebSettings.getDefaultUserAgent(this).replace("; wv", "").replace(Regex("Version/\\S+ "), "") }
@@ -191,7 +192,7 @@ class MainActivity : Activity() {
         setDownloadListener { u, _, cd, type, _ -> download(u, type, cd) }
         setOnLongClickListener { val h = hitTestResult; val x = h.extra; if (x == null || !x.startsWith("http")) return@setOnLongClickListener false
             val img = h.type == WebView.HitTestResult.IMAGE_TYPE || h.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
-            AlertDialog.Builder(context).setTitle(x.take(120)).setItems(arrayOf("Open in new tab", "Copy link", "Share", if (img) "Download image" else "Download")) { _, i -> when (i) { 0 -> open(x); 1 -> copy(x); 2 -> share(x); else -> download(x, null, null) } }.show(); true }
+            AlertDialog.Builder(context).setTitle(x.take(120)).setItems(arrayOf("Open in new tab", "Copy link", "Share", if (img) "Download image" else "Download")) { _, i -> when (i) { 0 -> open(x, current); 1 -> copy(x); 2 -> share(x); else -> download(x, null, null) } }.show(); true }
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val s = r.url.scheme
                 if (s == "http" || s == "https") return false
@@ -199,12 +200,13 @@ class MainActivity : Activity() {
                 return true }
             override fun onPageStarted(v: WebView, u: String, i: Bitmap?) { if (v == current?.web) address.setText(u) }
             override fun onPageFinished(v: WebView, u: String) { syncTabs(); if (v == current?.web) address.setText(u); if (v == current?.web && u.startsWith("http")) tell("visit", mapOf("url" to u, "title" to v.title)) }
-            override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { tabs.find { it.web == v }?.let { drop(it) }; hidePage(); return true }
+            override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { val seen = v == current?.web; tabs.find { it.web == v }?.let { drop(it) }; if (seen) hidePage(); return true }
         }
         webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(v: WebView, p: Int) { if (v == current?.web) { val bar = this@MainActivity.progress; bar.progress = p; bar.visibility = if (p >= 100) View.INVISIBLE else View.VISIBLE } }
             override fun onCreateWindow(v: WebView, dialog: Boolean, gesture: Boolean, m: Message): Boolean { if (!gesture) return false
-                val t = Tab(nextId++, page()); tabs.add(t); show(t); (m.obj as WebView.WebViewTransport).webView = t.web; m.sendToTarget(); return true }
+                makeRoom(); val t = Tab(nextId++, page(), tabs.find { it.web == v }); tabs.add(t); show(t); (m.obj as WebView.WebViewTransport).webView = t.web; m.sendToTarget(); return true }
+            override fun onCloseWindow(v: WebView) { val t = tabs.find { it.web == v } ?: return; if (t == current && browser.visibility == View.VISIBLE) leave(t) else drop(t) }
             override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean { filePick?.onReceiveValue(null); filePick = cb
                 return runCatching { startActivityForResult(p.createIntent(), 1); true }.getOrElse { filePick = null; false } }
             override fun onShowCustomView(v: View, cb: CustomViewCallback) { fullscreen = v to cb; root.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)); v.setBackgroundColor(Color.BLACK) }
@@ -216,14 +218,17 @@ class MainActivity : Activity() {
     private fun leaveFullscreen() { val f = fullscreen ?: return; fullscreen = null; root.removeView(f.first); f.second.onCustomViewHidden() }
     private fun show(t: Tab) { current?.web?.onPause(); current = t; pages.removeAllViews(); pages.addView(t.web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)); t.web.onResume(); address.setText(t.web.url ?: ""); browser.visibility = View.VISIBLE; ui.visibility = View.INVISIBLE; syncTabs() }
     private fun hidePage() { hideKeys(); if (browser.visibility != View.VISIBLE) return; current?.web?.onPause(); browser.visibility = View.GONE; ui.visibility = View.VISIBLE; ui.requestFocus(); syncTabs(); tell("closed") }
-    private fun drop(t: Tab) { tabs.remove(t); if (current == t) { current = null; pages.removeAllViews() }; t.web.stopLoading(); t.web.destroy(); syncTabs() }
-    private fun stepBack() { val w = current?.web; if (w != null && w.canGoBack()) w.goBack() else { current?.let { drop(it) }; hidePage() } }
+    private fun drop(t: Tab) { tabs.remove(t); tabs.forEach { if (it.from == t) it.from = t.from }; if (current == t) { current = null; pages.removeAllViews() }; t.web.stopLoading(); t.web.destroy(); syncTabs() }
+    private fun stepBack() { val w = current?.web; if (w != null && w.canGoBack()) w.goBack() else current?.let { leave(it) } ?: hidePage() }
+    /** Closes a tab and goes back to the page that opened it, or to the results. */
+    private fun leave(t: Tab) { val back = t.from; drop(t); if (back != null && back in tabs) show(back) else hidePage() }
 
     @Deprecated("Deprecated in Java") override fun onBackPressed() {
         if (fullscreen != null) return leaveFullscreen()
         if (browser.visibility == View.VISIBLE) return stepBack()
         ui.evaluateJavascript("onNative('back')") { if (it != "true") moveTaskToBack(true) }
     }
+    override fun onDestroy() { root.removeAllViews(); pages.removeAllViews(); tabs.forEach { it.web.destroy() }; tabs.clear(); current = null; ui.destroy(); super.onDestroy() }
     override fun onPause() { super.onPause(); current?.web?.onPause(); CookieManager.getInstance().flush() }
     override fun onResume() { super.onResume(); if (browser.visibility == View.VISIBLE) current?.web?.onResume() }
 }

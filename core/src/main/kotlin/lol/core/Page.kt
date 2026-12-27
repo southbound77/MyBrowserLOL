@@ -38,7 +38,7 @@ object Page {
     private val IMG = Regex("""(?is)<img\b([^>]*)>""")
     private fun attr(a: String, n: String) = Regex("""(?is)\b$n\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))""").find(a)
         ?.let { g -> entities(g.groupValues.drop(2).firstOrNull { it.isNotEmpty() } ?: "").trim() }
-    private val JUNK = Regex("""(?i)(spacer|pixel|blank|button|btn|icon|logo|arrow|bullet|badge|counter|sprite|avatar|emoji|smil|banner|divider|gravatar|feed|rss|valid-|captcha|loading|share)""")
+    private val JUNK = Regex("""(?i)(spacer|pixel|blank|button|btn|favicon|logo|arrow|bullet|badge|sprite|avatar|emoji|smil(ey|ies)|banner|divider|gravatar|valid-|captcha|(?<![a-z])(icon|feed|rss|counter|loading|share)s?(?![a-z]))""")
 
     fun images(html: String, base: String): List<Map<String, Any?>> {
         val b = URL(base); val seen = HashSet<String>()

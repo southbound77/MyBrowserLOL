@@ -21,6 +21,6 @@ class Ranks(data: ByteArray) {
     }
     companion object {
         val HOSTS = listOf("neocities.org", "tumblr.com", "wordpress.com", "blogspot.com", "github.io", "substack.com", "tripod.com", "angelfire.com",
-            "weebly.com", "wixsite.com", "livejournal.com", "bearblog.dev", "itch.io", "nekoweb.org", "netlify.app", "vercel.app", "pages.dev", "home.blog", "typepad.com", "fandom.com", "dreamwidth.org", "carrd.co", "org.uk", "co.uk", "ac.uk", "com.au")
+            "weebly.com", "wixsite.com", "livejournal.com", "bearblog.dev", "itch.io", "nekoweb.org", "netlify.app", "vercel.app", "pages.dev", "home.blog", "typepad.com", "fandom.com", "dreamwidth.org", "carrd.co")
     }
 }
