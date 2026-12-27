@@ -28,4 +28,4 @@ For testing on a computer: `gradle :devserver:installDist && devserver/build/ins
 
 ## Credits
 
-TinyCLIP (MIT), NudeNet (MIT), Community Forensics (MIT), ONNX Runtime (MIT), Bricolage Grotesque (OFL), [laylavish's AI blocklist](https://github.com/laylavish/uBlockOrigin-HUGE-AI-Blocklist), [Tranco](https://tranco-list.eu). The men/women model was trained on COCO photos and captions.
+TinyCLIP (MIT), NudeNet (MIT), Community Forensics (MIT), ONNX Runtime (MIT), Bricolage Grotesque (OFL), [laylavish's AI blocklist](https://github.com/laylavish/uBlockOrigin-HUGE-AI-Blocklist), [Tranco](https://tranco-list.eu). The men/women model was trained on COCO photos and captioned cartoons.

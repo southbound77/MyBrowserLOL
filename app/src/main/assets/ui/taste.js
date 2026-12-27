@@ -23,7 +23,7 @@ class Taste {
   score(r) { // -1..1
     const P = this.d, t = [...new Set(tokens(r.title + ' ' + (r.snip || '') + ' ' + (r.ctx || '')))]; let s = 0; const top = [];
     for (const w of t) { const v = this.val(P.terms[w]); if (v) { s += v; top.push([w, v]); } }
-    s = s / Math.sqrt(4 + t.length) + .8 * this.val(P.hosts[r.host]) + .25 * this.val(P.src[r.src]);
+    s = s / Math.sqrt(4 + t.length) + .8 * this.val(P.hosts[r.host]) + .06 * this.val(P.src[r.src]);
     if (r.vec && P.yes && P.ny > 2) s += 8 * (this.cos(r.vec, P.yes) - (P.no ? this.cos(r.vec, P.no) : .5));
     if (P.seen[keyOf(r.url)]) s -= .6;
     r.because = top.sort((a, b) => b[1] - a[1]).filter(x => x[1] > .4 && (P.terms[x[0]].q || P.terms[x[0]].n > 2)).slice(0, 4).map(x => x[0]); return Math.tanh(s / 5); }

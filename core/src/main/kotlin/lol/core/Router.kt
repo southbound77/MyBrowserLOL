@@ -65,7 +65,7 @@ class Router(private val cache: File, private val asset: (String) -> ByteArray, 
             val p = decode(b) ?: return json(mapOf("err" to "can't read picture"))
             val o = LinkedHashMap<String, Any?>(); o["w"] = p.w; o["h"] = p.h
             if ('n' in want) o["x"] = vision.explicit(p)
-            if ('p' in want || 'e' in want) { val e = vision.embed(p); val g = vision.people(e); o["male"] = g[0]; o["person"] = g[1]; o["e"] = Vision.pack(e) }
+            if ('p' in want || 'e' in want) { val e = vision.embed(p); val g = vision.people(e); o["man"] = g[0]; o["woman"] = g[1]; o["person"] = g[2]; o["e"] = Vision.pack(e) }
             if ('a' in want) { val s = Vision.signature(b); o["sig"] = s; o["ai"] = if (s != null) 1f else vision.aiScore(p) }
             return json(o)
         } finally { gate.release() }

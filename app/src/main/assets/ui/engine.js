@@ -39,10 +39,11 @@ const wordRe = w => new RegExp('(^|[^\\p{L}\\p{N}])' + w.replace(/[.*+?^${}()|[\
 
 /* ---------- text rules ---------- */
 const MEN = /\b(m[ae]n|male|males|guys?|boys?|gentlem[ae]n|mens|men's|man's|masculin\w*|fathers?|dads?|brothers?|sons?|husbands?|kings?|princes?|actors?|beards?|bearded|mustache|barbers?|sir|mr|dudes?|grandfathers?|uncles?|cowboys?|fisherm[ae]n|firem[ae]n|policem[ae]n)\b/i;
-const WOMEN = /\b(wom[ae]n|female|females|girls?|lad(y|ies)|womens|women's|feminin\w*|mothers?|moms?|sisters?|daughters?|wi(fe|ves)|queens?|princess(es)?|actress(es)?|mrs|ms|miss|brides?|grandmothers?|aunts?|gals?|goddess(es)?|ballerinas?)\b/i;
+const WOMEN = /\b(wom[ae]n|female|females|girls?|lad(y|ies)|womens|women's|feminin\w*|mothers?|moms?|sisters?|daughters?|wi(fe|ves)|queens?|princess(es)?|actress(es)?|mrs|ms|miss|brides?|grandmothers?|aunts?|gals?|goddess(es)?|ballerinas?|smurfettes?|mermaids?|witch(es)?|waitress(es)?|heroines?|waifus?|she|her)\b/i;
 const ADULT = /\b(porn\w*|xxx|nsfw|hentai|nudes?|nudity|naked|sex(y|ual|ually|tape|cam)?|erotic\w*|milf\w*|boobs?|tits|titties|blowjobs?|handjobs?|cumshots?|creampie|dildos?|camgirls?|onlyfans|fetish\w*|bdsm|bondage|orgasm\w*|masturbat\w*|threesomes?|gangbang\w*|rule ?34|ecchi|futanari|yiff|strippers?|topless|upskirt|incest|gostosas?|putas?|sexo|porn[oô]|desnud\w*|nackt\w*|pussy|penis|vagina)\b/i;
 const ADULT_HOST = /(porn|xxx|xvideo|xnxx|xhamster|redtube|youporn|hentai|onlyfans|chaturbate|sexcam|camgirl|rule34|nsfw|erotic|brazzers|spankbang|fapello|\.sex$|\.porn$|\.adult$)/i;
 const MINOR = /\b(child(ren)?|kids?|minors?|under ?age|pre ?teens?|teens?|teenage\w*|toddlers?|infants?|bab(y|ies)|lolis?|lolicon|shota\w*|(little|young|school) ?(girls?|boys?)|(\d|1[0-7]) ?(yo|y\/o|years? old)|girls?|boys?|jailbait)\b/i;
+const YOUNG_HOST = /(teen|young|boys|girls|lolit|jailbait|kidd|child|schoolg)/i;
 const forbidden = q => MINOR.test(q) && ADULT.test(q) && !/\b(abuse|education|prevention|awareness|laws?|health|survivors?|history|development|safety)\b/i.test(q);
 const AITEXT = /\b(ai[- ](generated|art|image|artwork)|generated (by|with) ai|midjourney|stable ?diffusion|dall[-·• ]?e|sdxl|text[- ]to[- ]image|comfyui|adobe firefly|leonardo\.ai|niji ?journey|made with ai)\b/i;
 let AISITES = [];
@@ -59,7 +60,9 @@ const WEB = {
   searchmysite: {name: 'searchmysite', about: 'Personal sites', once: 1, run: async q => [...doc(await net(`https://searchmysite.net/search/?q=${E(q.full)}`)).querySelectorAll('.search-result')].map(d => { const a = d.querySelector('a.result-title'); return a && {url: a.getAttribute('href'), title: a.textContent.trim(), snip: d.querySelector('#result-hightlight')?.textContent.replace(/\s+/g, ' ').trim() || '', date: d.querySelector('#result-published-date')?.textContent}; }).filter(Boolean)},
   arquivo: {name: 'Arquivo', about: 'Dead pages from the 90s on', run: async (q, p) => (await netJ(`https://arquivo.pt/textsearch?q=${E(q.full)}&maxItems=25&offset=${(p - 1) * 25}${q.site ? '&siteSearch=' + E(q.site) : ''}${q.after ? '&from=' + ymd(q.after) : ''}${q.before ? '&to=' + ymd(q.before) : ''}${q.type ? '&type=' + E(q.type) : ''}`)).response_items.map(r => ({url: r.originalURL, open: r.linkToArchive, check: r.linkToNoFrame, title: r.title, snip: txt(r.snippet), date: r.tstamp.replace(/^(\d{4})(\d\d)(\d\d).*/, '$1-$2-$3'), dead: true}))},
   archive: {name: 'Internet Archive', about: 'Scans, zines, tapes, software', run: async (q, p) => (await netJ(`https://archive.org/advancedsearch.php?q=${E(q.full + (q.after || q.before ? ` AND date:[${q.after || '1000'} TO ${q.before || '2100'}]` : ''))}&fl[]=identifier,title,description,date,downloads,mediatype&rows=25&page=${p}&output=json`)).response.docs.map(r => ({url: 'https://archive.org/details/' + r.identifier, title: first(r.title) || r.identifier, snip: txt([].concat(r.description || '').join(' ')).slice(0, 300), date: (r.date || '').slice(0, 10), item: r.downloads ?? 0, trust: true}))},
-  neocities: {name: 'Neocities', about: 'Handmade homepages, by tag', run: async (q, p) => { const t = q.terms.slice(0, 2); const all = await Promise.all(t.map(w => net(`https://neocities.org/browse?tag=${E(w)}&page=${p}`).catch(() => ''))); return all.flatMap((h, i) => [...doc(h).querySelectorAll('li')].map(li => { const a = li.querySelector('.title a'); if (!a) return null; const tags = [...li.querySelectorAll('.site-tags a')].map(x => x.textContent.trim()); return {url: a.getAttribute('href'), title: a.textContent.trim(), snip: 'Homepage tagged ' + tags.join(', '), tagOnly: !tags.includes(t[i])}; }).filter(r => r && /^https?:/.test(r.url)).slice(0, 12)); }},
+  neocities: {name: 'Neocities', about: 'Handmade homepages, by tag', run: async (q, p) => { const t = q.terms.slice(0, 3); if (!t.length) return []; const pages = await Promise.all(t.slice(0, 2).map(w => net(`https://neocities.org/browse?tag=${E(w)}&page=${p}`).catch(() => ''))), out = new Map();
+    for (const h of pages) for (const li of doc(h).querySelectorAll('li')) { const a = li.querySelector('.title a'), url = a?.getAttribute('href'); if (!url || !/^https?:/.test(url) || out.has(url)) continue; const tags = [...li.querySelectorAll('.site-tags a')].map(x => x.textContent.trim()), have = new Set(tokens(tags.join(' ') + ' ' + a.textContent)); if (!t.every(w => have.has(w))) continue; out.set(url, {url, title: a.textContent.trim(), snip: 'Homepage tagged ' + tags.join(', '), byTag: true}); }
+    return [...out.values()].slice(0, 4); }},
   hn: {name: 'Hacker News', about: 'Links nerds dug up', run: async (q, p) => (await netJ(`https://hn.algolia.com/api/v1/search?query=${E(q.full)}&tags=story&hitsPerPage=20&page=${p - 1}`)).hits.filter(h => h.url).map(h => ({url: h.url, title: h.title, snip: txt(h.story_text || ''), date: h.created_at.slice(0, 10)}))},
   lemmy: {name: 'Lemmy', about: 'Small federated forums', run: async (q, p) => (await netJ(`https://lemmy.world/api/v3/search?q=${E(q.plain)}&type_=Posts&limit=20&page=${p}`)).posts.map(x => ({url: x.post.ap_id, title: x.post.name, snip: txt(x.post.body || x.post.embed_description).slice(0, 300), date: x.post.published.slice(0, 10), nsfw: x.post.nsfw, forum: true}))},
 };
@@ -119,7 +122,7 @@ function inDates(r, q) {
 /** Returns the reason a result must go, or null to keep it. */
 function textVeto(r, q, o) {
   const hay = [r.title, r.snip, r.ctx, r.tags].filter(Boolean).join(' '), all = hay + ' ' + decodeURIComponent((r.url || '').replace(/%(?![0-9a-f]{2})/gi, '%25').replace(/%[89a-f][0-9a-f]/gi, ' ')).replace(/[-_/.+%]/g, ' ');
-  if (forbidden(hay)) return 'explicit';
+  if (forbidden(hay) || YOUNG_HOST.test(r.host || '') && (ADULT.test(all) || ADULT_HOST.test(r.host))) return 'never';
   if (o.safe === 'filter' && (r.nsfw || ADULT.test(all) || ADULT_HOST.test(r.host || ''))) return 'explicit';
   if (o.blocked[r.host]) return 'blocked';
   if (o.ai !== 'off' && (isAiSite(r.url) || AITEXT.test(hay))) return 'ai';
@@ -130,7 +133,6 @@ function textVeto(r, q, o) {
   if (q.title.some(w => !wordRe(w).test(r.title || ''))) return 'query';
   if (q.inurl.some(w => !(r.url || '').toLowerCase().includes(w))) return 'query';
   if (!inDates(r, q)) return 'query';
-  if (r.tagOnly) return 'query';
   if (!r.img && o.people !== 'any') { const m = MEN.test(hay), w = WOMEN.test(hay);
     if ((o.people === 'nomen' && m) || (o.people === 'nowomen' && w) || (o.people === 'men' && w && !m) || (o.people === 'women' && m && !w)) return 'people'; }
   if (!deepEnough(r, o.depth)) return 'big';
@@ -139,20 +141,21 @@ function textVeto(r, q, o) {
 /** The picture verdict, from the on-device scan. */
 function imageVeto(r, s, o) {
   if (!s || s.err) return r.failed = 'broken';
+  if (s.x > .3 && (MINOR.test([r.title, r.ctx, r.tags, r.snip].join(' ')) || YOUNG_HOST.test(r.host || ''))) return 'never';
   if (o.safe !== 'off' && s.x != null) { r.explicit = s.x > .3; if (r.explicit && o.safe === 'filter') return 'explicit'; }
   if (o.ai === 'hide' && s.ai != null && s.ai > AI_CUT) return 'ai';
   if (o.people !== 'any') {
-    const hay = [r.title, r.ctx, r.tags].join(' '), tm = MEN.test(hay), tw = WOMEN.test(hay), p = o.people, g = s.male; r.empty = s.person < .4;
-    if (r.empty) { if (p === 'nomen' || p === 'nowomen') return null; return (p === 'men' ? tm && !tw : tw && !tm) ? null : 'empty'; } // nobody visible: keep it only if it's about them
-    // Words on the page settle the close calls; the picture settles the rest.
-    const m = g + (tm && !tw ? .15 : tw && !tm ? -.15 : 0);
-    if (p === 'men') return m > .7 && !tw ? null : 'people'; if (p === 'women') return m < .3 && !tm ? null : 'people';
-    if (p === 'nomen') return m < .3 && !tm ? null : 'people'; if (p === 'nowomen') return m > .7 && !tw ? null : 'people';
+    const hay = [r.title, r.ctx, r.tags].join(' '), tm = MEN.test(hay), tw = WOMEN.test(hay), p = o.people, {man, woman} = s; r.empty = s.person < .4;
+    // "Only" is strict on purpose: any real sign of the other one and it's out, drawings and couples included.
+    if (p === 'nomen') return man > .25 && !r.empty || man > .5 || (tm && !r.empty) ? 'people' : null;
+    if (p === 'nowomen') return woman > .25 && !r.empty || woman > .5 || (tw && !r.empty) ? 'people' : null;
+    if (p === 'men') { if (tw || woman > .25) return 'people'; return r.empty ? (tm ? null : 'empty') : man > .5 || tm ? null : 'people'; }
+    if (p === 'women') { if (tm || man > .25) return 'people'; return r.empty ? (tw ? null : 'empty') : woman > .5 || tw ? null : 'people'; }
   }
   return null;
 }
 const AI_CUT = .12; // about 2% of real photos score above this
-const scanNeeds = (r, o) => (o.safe !== 'off' ? 'n' : '') + (o.people !== 'any' ? 'p' : '') + (o.ai === 'hide' && !(yearOf(r) && yearOf(r) < 2021 && (r.dead || r.museum)) ? 'a' : '');
+const scanNeeds = (r, o) => 'n' + (o.people !== 'any' ? 'p' : '') + (o.ai === 'hide' && !(yearOf(r) && yearOf(r) < 2021 && (r.dead || r.museum)) ? 'a' : '');
 
 const timeout = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error('slow')), ms))]);
 /** Runs every enabled source; calls back as each one lands. */
@@ -163,11 +166,14 @@ function dig(kind, queries, page, o, onBatch) {
       jobs.push(timeout(s.run(q, page, o), 16000).then(l => { state[id] = (+state[id] || 0) + l.length; return l.map((r, i) => ({...r, src: id, pos: i, via: q.via, host: r.host || hostOf(r.url)})); }, e => { if (!+state[id]) state[id] = 'x'; return []; }).then(async l => { l = l.filter(r => r.url && r.title != null); await rankAll(l).catch(() => {}); onBatch(l, state); })); } }
   return Promise.all(jobs).then(() => state);
 }
+const baseOf = h => { const p = (h || '').split('.'); return p.slice(/^(co|com|org|ac|net|gov)$/.test(p[p.length - 2]) && p.length > 2 ? -3 : -2).join('.'); };
+/** Keeps one source or one site from hogging the page: each repeat has to beat a growing penalty. */
+function spread(list, seen = {}) { const left = [...list], out = []; while (left.length) { let bi = 0, bs = -1e9; for (let i = 0; i < Math.min(left.length, 60); i++) { const r = left[i], v = r.score - .13 * (seen['s:' + r.src] || 0) - .45 * (seen['d:' + baseOf(r.host)] || 0); if (v > bs) { bs = v; bi = i; } } const [r] = left.splice(bi, 1); seen['s:' + r.src] = (seen['s:' + r.src] || 0) + 1; seen['d:' + baseOf(r.host)] = (seen['d:' + baseOf(r.host)] || 0) + 1; out.push(r); } return out; }
 function score(r, q, o, taste) {
   const have = new Set(tokens(r.title + ' ' + (r.snip || '') + ' ' + (r.ctx || '') + ' ' + r.url)), t = q.terms;
   const cover = t.length ? t.filter(w => have.has(w)).length / t.length : .5, inTitle = t.length ? t.filter(w => tokens(r.title).includes(w)).length / t.length : 0;
   r.why = {cover, obsc: obscurity(r)};
-  let s = 1.1 * cover + .5 * inTitle + 8 / (12 + r.pos) + .55 * r.why.obsc + ((r.hits || 1) - 1) * .25 - (r.loose ? .5 : 0) - (r.via ? .25 : 0);
+  let s = 1.1 * cover + .5 * inTitle + 8 / (12 + r.pos) + .55 * r.why.obsc + ((r.hits || 1) - 1) * .25 - (r.loose ? .5 : 0) - (r.via ? .25 : 0) - (r.byTag ? .8 : 0); // a tag says what a site is about, not that the page has your words
   if (o.people === 'men' && MEN.test(r.title + r.snip)) s += .4; if (o.people === 'women' && WOMEN.test(r.title + r.snip)) s += .4;
   if (taste) { r.why.taste = taste.score(r); s += taste.strength * 1.6 * r.why.taste; s += taste.surprise * 1.2 * (Math.random() - .5); }
   return r.score = s;

@@ -24,10 +24,10 @@ class Vision(private val model: (String) -> ByteArray) {
     private val scene by lazy { open("scene.onnx") }     // TinyCLIP picture encoder (MIT)
     private val body by lazy { open("body.onnx") }       // NudeNet 320n (MIT)
     private val forge by lazy { open("forge.onnx") }     // Community Forensics detector (MIT)
-    /** heads.bin: 2 rows (reads as man vs woman, any person) of 512 weights + bias, trained on COCO captions. */
+    /** heads.bin: 3 rows (any man, any woman, any person) of 512 weights + bias, trained on captioned photos and cartoons. */
     private val heads by lazy {
         val f = ByteBuffer.wrap(model("heads.bin")).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-        Array(2) { FloatArray(513).also { a -> f.get(a) } }
+        Array(3) { FloatArray(513).also { a -> f.get(a) } }
     }
 
     private val mean = floatArrayOf(0.48145466f, 0.4578275f, 0.40821073f)
