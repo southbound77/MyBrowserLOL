@@ -97,6 +97,46 @@ const IMAGES = {
   nasa: {name: 'NASA', about: 'Mission photos', run: async (q, p) => (await netJ(`https://images-api.nasa.gov/search?q=${E(q.full)}&media_type=image&page=${p}&page_size=10`)).collection.items.filter(r => r.links).map(r => { const d = r.data[0], g = n => r.links.find(l => l.href.includes(n))?.href; return pic(g('~small') || g('~thumb') || r.links[0].href, g('~large') || g('~medium'), 'https://images.nasa.gov/details/' + d.nasa_id, d.title, {date: (d.date_created || '').slice(0, 4), ctx: 'NASA'}); })},
 };
 
+/* ---------- Flickr dig: strangers' forgotten photos ---------- */
+// Feeds only hand out 20 photos per tag set, newest first. Pairing your words with odd tags makes the set tiny, so "newest" reaches back years.
+const ODD = 'scan slide kodachrome polaroid 1974 1979 1983 1987 1991 1994 1998 basement attic garage grandma grandpa blurry motel disposable found flash vhs camcorder webcam dsc0001 img0001 cellphone livingroom carpet wallpaper yardsale fleamarket mall arcade parkinglot payphone roadside abandoned birthday halloween christmas1985 schoolplay snapshot negatives fujicolor instamatic minolta coolpix cybershot powershot myspace me room mess weird what random bored nothing'.split(' ');
+const some = (a, n) => [...a].sort(() => Math.random() - .5).slice(0, n);
+const flickrFeed = async qs => (await netJ('https://www.flickr.com/services/feeds/photos_public.gne?format=json&nojsoncallback=1&' + qs)).items.map(r => pic(r.media.m.replace('_m.', '_z.'), r.media.m.replace('_m.', '_b.'), r.link, r.title, {date: (r.date_taken || '').slice(0, 4), posted: +(r.published || '').slice(0, 4), ctx: 'Flickr', tags: r.tags, who: r.author_id, by: (r.author.match(/\("?(.*?)"?\)$/) || [])[1] || '', free: true}));
+const many = async (list, run) => (await Promise.all(list.map(x => run(x).catch(() => [])))).flat();
+const FLICKR = {
+  odd: {name: 'Odd tags', about: 'Your words plus a strange tag', run: q => many(q.random ? some(ODD, 14).map((t, i, a) => i % 2 ? null : t + ',' + a[i + 1]).filter(Boolean).concat(some(ODD, 3)) : some(ODD, 9).map(t => [...q.terms, t].join(',')), t => flickrFeed('tagmode=all&tags=' + E(t)))},
+  plain: {name: 'Your tags', about: 'Newest with exactly your words', once: 1, run: q => q.random ? [] : flickrFeed('tagmode=all&tags=' + E(q.terms.join(',')))},
+  deep: {name: 'Openverse', about: 'Old Creative Commons Flickr photos', run: async (q, p) => (await netJ(`https://api.openverse.org/v1/images/?q=${E(q.random ? some(ODD, 1)[0] : q.full)}&source=flickr&page_size=20&page=${Math.min(12, p + 2)}`)).results.map(r => pic(r.thumbnail || r.url, r.url, r.foreign_landing_url, r.title, {ctx: 'Flickr', by: r.creator, free: true}))},
+};
+const KINDS = {web: WEB, image: IMAGES, flickr: FLICKR};
+
+/* ---------- Rabbit holes: everything about one name ---------- */
+const HOLE = {
+  deezer: {name: 'Deezer', cat: 'songs', run: async n => (await netJ(`https://api.deezer.com/search?q=${E('"' + n + '"')}&limit=50`)).data.map(r => ({url: r.link, title: r.title + ' - ' + r.artist.name, snip: r.album?.title || ''}))},
+  audius: {name: 'Audius', cat: 'songs', run: async n => (await netJ(`https://api.audius.co/v1/tracks/search?query=${E(n)}&app_name=MyBrowserLOL`)).data.map(r => ({url: 'https://audius.co' + r.permalink, title: r.title + ' - ' + r.user.name, snip: r.description || '', date: (r.release_date || r.created_at || '').slice(0, 10)}))},
+  mixcloud: {name: 'Mixcloud', cat: 'songs', run: async n => (await netJ(`https://api.mixcloud.com/search/?q=${E(n)}&type=cloudcast`)).data.map(r => ({url: r.url, title: r.name, snip: 'By ' + (r.user?.name || ''), date: (r.created_time || '').slice(0, 10)}))},
+  music: {name: 'MusicBrainz', cat: 'songs', run: async n => (await netJ(`https://musicbrainz.org/ws/2/recording?query=${E('"' + n + '"')}&fmt=json&limit=40`)).recordings.map(r => ({url: 'https://musicbrainz.org/recording/' + r.id, title: r.title + ' - ' + (r['artist-credit'] || []).map(a => a.name).join(', '), snip: (r.releases || []).slice(0, 3).map(x => x.title).join(', '), date: r['first-release-date']}))},
+  scratch: {name: 'Scratch', cat: 'edits', run: async n => JSON.parse(await net(`https://api.scratch.mit.edu/search/projects?limit=40&offset=0&language=en&mode=popular&q=${E(n)}`)).map(r => ({url: 'https://scratch.mit.edu/projects/' + r.id, title: r.title, snip: (r.description || '') + ' ' + (r.instructions || ''), date: (r.history?.created || '').slice(0, 10)}))},
+  bluesky: {name: 'Bluesky', cat: 'mentions', run: async n => (await netJ(`https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${E('"' + n + '"')}&limit=50`)).posts.map(r => ({url: `https://bsky.app/profile/${r.author.handle}/post/${r.uri.split('/').pop()}`, title: (r.record.text || '').slice(0, 90) || r.author.handle, snip: [r.record.text, r.embed?.external?.title, r.embed?.external?.description].filter(Boolean).join(' '), date: r.indexedAt?.slice(0, 10), nsfw: (r.labels || []).some(l => /porn|sexual|nudity/.test(l.val))}))},
+  peertube: {name: 'PeerTube', cat: 'videos', run: async n => (await netJ(`https://sepiasearch.org/api/v1/search/videos?search=${E('"' + n + '"')}&count=20`)).data.map(r => ({url: r.url, title: r.name, snip: r.description || '', date: (r.publishedAt || '').slice(0, 10), nsfw: r.nsfw}))},
+  dailymotion: {name: 'Dailymotion', cat: 'videos', run: async n => (await netJ(`https://api.dailymotion.com/videos?search=${E(n)}&fields=title,url,created_time,description&limit=30`)).list.map(r => ({url: r.url, title: r.title, snip: r.description || '', date: new Date(r.created_time * 1000).toISOString().slice(0, 10)}))},
+  deviantart: {name: 'DeviantArt', cat: 'art', run: async n => [...new DOMParser().parseFromString(await net(`https://backend.deviantart.com/rss.xml?type=deviation&q=${E('"' + n + '"')}`), 'text/xml').querySelectorAll('item')].map(i => ({url: i.querySelector('link')?.textContent, title: i.querySelector('title')?.textContent, snip: txt(i.querySelector('description')?.textContent), date: new Date(i.querySelector('pubDate')?.textContent || 0).toISOString().slice(0, 10), nsfw: /adult/.test(i.getElementsByTagName('media:rating')[0]?.textContent || '')}))},
+};
+const CATS = {songs: 'Songs', edits: 'Edits and remixes', videos: 'Videos', art: 'Art', mentions: 'Mentions'};
+const MUSIC_HOST = /(spotify|soundcloud|last\.?fm|bandcamp|deezer|genius|shazam|music\.apple|tidal|audiomack|sonichits|musicbrainz|discogs|audius|beatport|napster)/, VIDEO_HOST = /(youtube|youtu\.be|tiktok|vimeo|dailymotion|bilibili|nicovideo|twitch|instagram)/, ART_HOST = /(deviantart|artstation|flickr|pinterest|behance|newgrounds|pixiv|toyhou)/;
+/** Editors credit a sound with "ac: name", so that means somebody's edit. */
+const credits = (t, names) => names.some(n => new RegExp('(^|[^a-z])(ac|audio( credits?)?|sound)\\s*[:;\\-~]?\\s*@?' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(t));
+function sortInto(r, names) { const t = r.title + ' ' + (r.snip || ''); if (r.cat === 'art') return 'art'; if (credits(t, names) || /\b(edit|remix|rmx|mashup|bootleg|slowed|sped ?up|nightcore|amv|MAP|meme|flip)\b/i.test(r.title)) return 'edits'; if (r.cat && r.cat !== 'mentions') return r.cat; if (/tiktok\.com\/music\//.test(r.url)) return 'songs'; return MUSIC_HOST.test(r.host) ? 'songs' : VIDEO_HOST.test(r.host) ? 'videos' : ART_HOST.test(r.host) ? 'art' : 'mentions'; }
+/** Looks up every spelling everywhere, and only keeps things that really say one of them. */
+async function digHole(hole, o, onItem) {
+  const names = hole.names, q0 = parseQuery('x'), oo = {...o, depth: 0, people: 'any', ai: 'off'}, seen = new Set(), says = r => names.some(n => wordRe(n).test([r.title, r.snip, r.url.replace(/[-_/%.]/g, ' ')].join(' ')));
+  const take = async (l, src, cat) => { const maybe = []; for (const r of l) { if (!r.url || !/^https?:/.test(r.url)) continue; const k = keyOf(r.url); if (seen.has(k)) continue; seen.add(k); r.src = src; r.host = hostOf(r.url); r.cat = cat; r.title = String(r.title || r.host); if (textVeto(r, q0, oo)) continue; if (says(r)) onItem({url: r.open || r.url, key: k, title: r.title.slice(0, 160), snip: (r.snip || '').replace(/\s+/g, ' ').slice(0, 220), host: r.host, date: r.date || '', cat: sortInto(r, names), from: (HOLE[src] || WEB[src]).name}); else if (!cat) maybe.push(r); }
+    for (const r of maybe.slice(0, 8)) { const v = await timeout(API('/verify', {u: r.check || r.url, a: names.join('\u0001')}), 20000).catch(() => ({})); if (v.ok) onItem({url: r.open || r.url, key: keyOf(r.url), title: r.title.slice(0, 160), snip: v.snip || '', host: r.host, date: r.date || '', cat: sortInto({...r, snip: v.snip}, names), from: WEB[src].name}); } };
+  const jobs = []; for (const n of names.slice(0, 5)) { for (const [id, s] of Object.entries(HOLE)) jobs.push(timeout(s.run(n), 15000).then(l => take(l, id, s.cat)).catch(() => {}));
+    const q = parseQuery('"' + n + '"'); for (const id of ['marginalia', 'wiby', 'mwmbl', 'searchmysite', 'arquivo', 'archive', 'hn', 'lemmy']) if (o.srcOn(id)) jobs.push(timeout(WEB[id].run(q, 1, oo), 16000).then(l => take(l, id, null)).catch(() => {})); }
+  await Promise.all(jobs);
+}
+
 /* ---------- merging ---------- */
 const DEPTH = [
   {name: 'Surface', min: 0, about: 'Everything these indexes have, big sites included'},
@@ -111,6 +151,7 @@ async function rankAll(list) {
 }
 /** 0 = on every search engine's front page, 1 = nobody goes there. */
 function obscurity(r) {
+  if (r.free) return r.posted ? Math.min(1, .5 + (new Date().getFullYear() - r.posted) * .035) : .8;   // forgotten uploads first
   if (r.item != null) return Math.max(.3, 1 - Math.log10(r.item + 1) / 5.5);      // an Archive item nobody downloads is obscure even though the site isn't
   if (r.museum) return .72; if (r.forum) return .7;
   const k = rankCache[r.host] || 0; const s = k ? Math.min(.92, Math.log2(k) / 20) : 1;
@@ -118,7 +159,7 @@ function obscurity(r) {
 }
 function deepEnough(r, depth) {
   const min = DEPTH[depth].min; if (!min) return true;
-  if (r.item != null) return depth < 3 ? r.item < 200000 : r.item < 3000;
+  if (r.free) return true; if (r.item != null) return depth < 3 ? r.item < 200000 : r.item < 3000;
   if (r.museum || r.forum || r.trust) return depth < 3 || !!r.museum; if (r.img && ['flickr', 'commons', 'openverse', 'nasa', 'arquivo'].includes(r.src)) return depth < 3 || (r.src === 'arquivo' && !rankCache[r.host]); // one stranger's photo is obscure even on a big host
   const k = rankCache[r.host] || 0; return k === 0 || (min !== Infinity && k > min);
 }
@@ -170,7 +211,7 @@ const scanNeeds = (r, o) => 'n' + (o.people !== 'any' ? 'p' : '') + (o.ai === 'h
 const timeout = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error('slow')), ms))]);
 /** Runs every enabled source; calls back as each one lands. */
 function dig(kind, queries, page, o, onBatch) {
-  const S = kind === 'web' ? WEB : IMAGES, jobs = [], state = {};
+  const S = KINDS[kind], jobs = [], state = {};
   for (const [id, s] of Object.entries(S)) { if (!o.srcOn(id) || (s.once && page > 1)) continue; if (kind === 'image' && !o.srcOn('i_' + id)) continue;
     for (const q of queries) { if (!q.full) continue; state[id] = '…';
       jobs.push(timeout(s.run(q, page, o), 16000).then(l => { state[id] = (+state[id] || 0) + l.length; return l.map((r, i) => ({...r, src: id, pos: i, via: q.via, host: r.host || hostOf(r.url)})); }, e => { if (!+state[id]) state[id] = 'x'; return []; }).then(async l => { l = l.filter(r => r.url && r.title != null); await rankAll(l).catch(() => {}); onBatch(l, state); })); } }
@@ -184,6 +225,7 @@ function score(r, q, o, taste) {
   const cover = t.length ? t.filter(w => have.has(w)).length / t.length : .5, inTitle = t.length ? t.filter(w => tokens(r.title).includes(w)).length / t.length : 0;
   r.why = {cover, obsc: obscurity(r)};
   let s = 1.1 * cover + .5 * inTitle + 8 / (12 + r.pos) + .55 * r.why.obsc + ((r.hits || 1) - 1) * .25 - (r.loose ? .5 : 0) - (r.via ? .25 : 0) - (r.byTag ? .8 : 0); // a tag says what a site is about, not that the page has your words
+  if (r.free && r.posted) s += Math.min(1.6, (new Date().getFullYear() - r.posted) * .13); // forgotten uploads first
   if (o.people === 'men' && MEN.test(r.title + r.snip)) s += .4; if (o.people === 'women' && WOMEN.test(r.title + r.snip)) s += .4;
   if (taste) { r.why.taste = taste.score(r); s += taste.strength * 1.6 * r.why.taste; s += taste.surprise * 1.2 * (Math.random() - .5); }
   return r.score = s;

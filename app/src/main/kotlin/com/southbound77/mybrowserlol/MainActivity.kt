@@ -161,7 +161,7 @@ class MainActivity : Activity() {
     private fun menu() { val w = current?.web ?: return; val u = w.url ?: return
         val desk = w.settings.userAgentString.contains("X11")
         val items = listOf<Pair<String, () -> Unit>>("Save this page" to { tell("save", mapOf("url" to u, "title" to w.title)); toast("Saved") }, "Find on page" to { find(w) }, "Share" to { share(u) }, "Copy link" to { copy(u) },
-            "Look for old versions" to { open("https://web.archive.org/web/*/$u") }, (if (desk) "Mobile site" else "Desktop site") to { w.settings.userAgentString = if (desk) null else "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"; w.settings.useWideViewPort = true; w.settings.loadWithOverviewMode = !desk; w.reload() },
+            "Look for old versions" to { open("https://web.archive.org/web/*/$u") }, (if (desk) "Mobile site" else "Desktop site") to { w.settings.userAgentString = if (desk) mobileAgent else "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"; w.settings.useWideViewPort = true; w.settings.loadWithOverviewMode = !desk; w.reload() },
             "Open in another browser" to { runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(u)), "Open with")) }; Unit }, "Close tab" to { current?.let { drop(it) }; hidePage() })
         AlertDialog.Builder(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show() }
     private fun find(w: WebView) { val e = EditText(this).apply { setSingleLine() }
@@ -180,10 +180,13 @@ class MainActivity : Activity() {
         while (tabs.size >= 12) drop(tabs.first { it != current }) // keep memory sane on phones
         val t = Tab(nextId++, page()); tabs.add(t); show(t); t.web.loadUrl(s) }
 
+    /** The phone's own browser name, minus the "embedded view" marker that makes some sites refuse to load. */
+    private val mobileAgent by lazy { WebSettings.getDefaultUserAgent(this).replace("; wv", "").replace(Regex("Version/\\S+ "), "") }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun page(): WebView = WebView(this).apply {
         settings.apply { javaScriptEnabled = true; domStorageEnabled = true; builtInZoomControls = true; displayZoomControls = false; useWideViewPort = true; loadWithOverviewMode = true
-            allowFileAccess = false; allowContentAccess = false; mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE; setSupportMultipleWindows(true); mediaPlaybackRequiresUserGesture = true }
+            allowFileAccess = false; allowContentAccess = false; mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE; setSupportMultipleWindows(true); mediaPlaybackRequiresUserGesture = true; userAgentString = mobileAgent }
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
         setDownloadListener { u, _, cd, type, _ -> download(u, type, cd) }
         setOnLongClickListener { val h = hitTestResult; val x = h.extra; if (x == null || !x.startsWith("http")) return@setOnLongClickListener false

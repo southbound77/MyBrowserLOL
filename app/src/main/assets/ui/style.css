@@ -22,7 +22,7 @@ p { margin: 6px 0; } .dim { color: var(--dim); } .small { font-size: 14px; }
 .box input::placeholder { color: var(--dim); }
 .go { background: var(--lure); color: var(--lure-ink); font-weight: 700; border-radius: 12px; height: 46px; padding: 0 18px; }
 .ghost { border: 1.5px solid var(--line); border-radius: 12px; min-height: 46px; padding: 0 16px; font-weight: 600; }
-.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .grow { flex: 1; }
+.seg + .row { margin-top: 10px; } .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .grow { flex: 1; }
 .seg { display: flex; background: var(--card); border-radius: 13px; padding: 4px; gap: 2px; }
 .seg button { flex: 1; min-height: 42px; border-radius: 10px; font-weight: 600; color: var(--dim); padding: 0 8px; }
 .seg button[aria-pressed="true"] { background: var(--lure); color: var(--lure-ink); }
@@ -51,7 +51,7 @@ p { margin: 6px 0; } .dim { color: var(--dim); } .small { font-size: 14px; }
 .tally { background: var(--card); border-radius: 12px; padding: 9px 13px; font-size: 14.5px; margin: 8px 0; width: 100%; text-align: left; } .tally u { text-underline-offset: 3px; }
 .busy::after { content: ''; display: inline-block; width: 1.4em; text-align: left; animation: dots 1.2s steps(4) infinite; } @keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--nav); border-top: 1px solid var(--line); display: flex; padding-bottom: env(safe-area-inset-bottom); z-index: 5; transition: background .5s; }
-nav button { flex: 1; min-height: 60px; font-size: 13px; font-weight: 600; color: var(--dim); padding: 0; } nav svg { display: block; margin: 0 auto 3px; width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } nav button[aria-current="page"] { color: var(--lure); } [data-depth="0"] nav button[aria-current="page"] { color: var(--ink); }
+nav button { flex: 1; min-width: 0; min-height: 60px; font-size: 12.5px; font-weight: 600; color: var(--dim); padding: 0; } nav svg { display: block; margin: 0 auto 3px; width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } nav button[aria-current="page"] { color: var(--lure); } [data-depth="0"] nav button[aria-current="page"] { color: var(--ink); }
 #shade { position: fixed; inset: 0; background: #0009; z-index: 8; }
 #sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 86vh; overflow: auto; background: var(--bg); border-top: 2px solid var(--lure); border-radius: 20px 20px 0 0; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); z-index: 9; animation: rise .22s ease-out; max-width: 760px; margin: auto; } @keyframes rise { from { transform: translateY(60px); opacity: 0; } }
 #sheet h2 { margin-top: 0; }
