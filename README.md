@@ -9,7 +9,7 @@ An Android browser with its own search for the obscure web. It searches small in
 - **Advanced search**: `-word`, `OR`, `site:`, `filetype:`, `intitle:`, `inurl:`, `after:1996`, `before:2004`, or use the form.
 - **Images**: archives and museums, plus pictures pulled straight off obscure pages.
 - **Flickr**: pairs your words with odd tags to reach strangers' forgotten photos, or shuffles at random.
-- **Rabbit holes**: pin a name, with every spelling, and it keeps looking for songs, edits, videos, art and mentions. Pins stay on the phone.
+- **Rabbit holes**: pin a name, with every spelling, and it keeps looking for songs, edits, videos, art and mentions. Filter finds by year, type, site or words. Pins stay on the phone.
 - **Filters**: AI images, men/women, SafeSearch (Filter, Blur, Off). Pictures are checked on the phone.
 - **Personal algorithm**: learns from one person and stays on the phone. View it, edit it, wipe it.
 
