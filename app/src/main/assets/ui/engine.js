@@ -12,25 +12,35 @@ const first = v => Array.isArray(v) ? v[0] : v;
 
 /* ---------- query language ---------- */
 function parseQuery(q) {
-  const o = {raw: q.trim(), words: [], phrases: [], not: [], any: [], site: '', type: '', title: [], inurl: [], after: '', before: ''};
-  const re = /(-?)(?:(site|filetype|ext|intitle|inurl|after|before):)?(?:["“”]([^"“”]+)["“”]|(\S+))/gi; let m, prevOr = false;
+  const o = {raw: q.trim(), words: [], phrases: [], not: [], any: [], alts: [], site: '', type: '', title: [], inurl: [], after: '', before: ''};
+  const re = /(-?)(?:(site|filetype|ext|intitle|inurl|after|before):)?(?:["“”]([^"“”]+)["“”]|(\S+))/gi; let m, prevOr = false, last = null;
   while ((m = re.exec(q))) {
     const v = (m[3] ?? m[4]).trim(), op = (m[2] || '').toLowerCase(); if (!v) continue;
-    if (!op && !m[3] && /^(OR|\|)$/.test(v)) { prevOr = true; const last = o.words.pop(); if (last) o.any.push(last); continue; }
+    if (!op && !m[3] && /^(OR|\|)$/.test(v)) { prevOr = true; if (last === 'w') o.any.push(o.words.pop()); else if (last === 'p') o.alts.push(o.phrases.pop()); last = null; continue; }
+    const or = prevOr; prevOr = false; last = null;
     if (m[1] && !op) o.not.push(v);
     else if (op === 'site') o.site = v.replace(/^https?:\/\//, '').replace(/^www\./, '').toLowerCase();
     else if (op === 'filetype' || op === 'ext') o.type = v.replace(/^\./, '').toLowerCase();
     else if (op === 'intitle') o.title.push(v);
     else if (op === 'inurl') o.inurl.push(v.toLowerCase());
     else if (op === 'after') o.after = v; else if (op === 'before') o.before = v;
-    else if (m[3]) o.phrases.push(v);
-    else if (prevOr) o.any.push(v); else o.words.push(v);
-    prevOr = false;
+    else if (m[3]) { (or ? o.alts : o.phrases).push(v); last = or ? null : 'p'; }
+    else { (or ? o.any : o.words).push(v); last = or ? null : 'w'; }
   }
-  o.plain = [...o.phrases, ...o.title, ...o.words, ...o.any].join(' ');
-  o.full = [...o.phrases.map(p => `"${p}"`), ...o.title, ...o.words, ...o.any].join(' ') || o.site;
+  return build(o);
+}
+/** Fills in the strings the sources get sent. */
+function build(o) {
+  o.plain = [...o.phrases, ...o.alts, ...o.title, ...o.words, ...o.any].join(' ');
+  o.full = [...[...o.phrases, ...o.alts].map(p => `"${p}"`), ...o.title, ...o.words, ...o.any].join(' ') || o.site;
   o.terms = [...new Set(tokens(o.plain))];
   return o;
+}
+/** Small indexes don't understand OR, so "a OR b" becomes one search for a and one for b. */
+function variants(q) {
+  const alt = [...q.alts.map(v => [v, true]), ...q.any.map(v => [v, false])]; if (!alt.length) return [q];
+  const same = new Set(alt.map(a => a[0].toLowerCase())), words = q.words.filter(w => !same.has(w.toLowerCase()));
+  return alt.slice(0, 5).map(([v, exact]) => build({...q, alts: [], any: [], phrases: exact ? [...q.phrases, v] : q.phrases, words: exact ? words : [...words, v]}));
 }
 const STOP = new Set('the a an and or of to in on for with is are was were be been at by from it its this that these those as not but if then than so we you i he she they them his her their our your my me us what which who how when where why all any some no yes do does did can will just about into over out up down more most very new page home site web www com http https html index free online best top 2023 2024 2025 2026 has have had also there here one two get got now currently powerful comprehensive way make made like good great first last many much other only also even still back see view click read welcome contact email site blog post posts archive archives official untitled image photo picture file'.split(' '));
 function stem(w) { return w.length > 4 ? w.replace(/(ies)$/, 'y').replace(/([^s])s$/, '$1') : w; }

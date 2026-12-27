@@ -50,11 +50,11 @@ const chips = () => h('div.chips', {}, h('button.chip' + (S && /["“]|\w+:|\s-\
 
 function advanced() {
   const q = parseQuery($('#q')?.value || S?.raw || '');
-  sheet('Advanced search', field('These words', '', q.words.join(' '), 'haunted dolls', 'words'), field('This exact phrase', 'opened and checked on each page', q.phrases.join(' | '), 'thing here', 'phrase'), field('Any of these', '', q.any.join(' '), 'doll puppet mannequin', 'any'), field('None of these', '', q.not.join(' '), 'ebay movie', 'not'),
+  sheet('Advanced search', field('These words', '', q.words.join(' '), 'haunted dolls', 'words'), field('This exact phrase', 'checked on each page. Commas mean any of them.', q.alts.length ? q.alts.join(', ') : q.phrases.join(' | '), 'thing here, other thing', 'phrase'), field('Any of these', '', q.any.join(' '), 'doll puppet mannequin', 'any'), field('None of these', '', q.not.join(' '), 'ebay movie', 'not'),
     field('Only on this site', '', q.site, 'geocities.com', 'site'), field('File type', '', q.type, 'pdf, txt, mp3', 'type'), field('Words in the title', '', q.title.join(' '), '', 'title'), field('Words in the address', '', q.inurl.join(' '), '~, blog, 1998', 'inurl'),
     h('div.row', {}, h('div.grow', {}, field('From year', '', q.after, '1996', 'after')), h('div.grow', {}, field('To year', '', q.before, '2004', 'before'))),
     h('button.go', {style: 'width:100%;margin-top:8px', onclick: () => { const g = k => $(`[data-k=${k}]`).value.trim(), sp = k => g(k).split(/\s+/).filter(Boolean);
-      const out = [g('words'), ...g('phrase').split('|').map(x => x.trim().replace(/["“”]/g, '')).filter(Boolean).map(x => `"${x}"`), sp('any').join(' OR '), ...sp('not').map(x => '-' + x.replace(/^-/, '')), g('site') && 'site:' + g('site'), g('type') && 'filetype:' + g('type').split(/[ ,]/)[0], ...sp('title').map(x => 'intitle:' + x), ...sp('inurl').map(x => 'inurl:' + x), g('after') && 'after:' + g('after'), g('before') && 'before:' + g('before')].filter(Boolean).join(' ');
+      const out = [g('words'), g('phrase').split(g('phrase').includes('|') ? '|' : ',').map(x => x.trim().replace(/["“”]/g, '')).filter(Boolean).map(x => `"${x}"`).join(g('phrase').includes('|') ? ' ' : ' OR '), sp('any').map(x => x.replace(/,+$/, '')).filter(Boolean).join(' OR '), ...sp('not').map(x => '-' + x.replace(/^-/, '')), g('site') && 'site:' + g('site'), g('type') && 'filetype:' + g('type').split(/[ ,]/)[0], ...sp('title').map(x => 'intitle:' + x), ...sp('inurl').map(x => 'inurl:' + x), g('after') && 'after:' + g('after'), g('before') && 'before:' + g('before')].filter(Boolean).join(' ');
       closeSheet(); if (out) run(out); }}, 'Search'));
 }
 
@@ -77,7 +77,7 @@ function queriesFor(me) { const {q} = me, qs = [q];
   const plus = (w, via) => { const x = parseQuery((me.raw + ' ' + w).trim()); x.via = via; qs.push(x); };
   if (opt.people === 'men' && !MEN.test(me.raw)) plus('man', 'people'); if (opt.people === 'women' && !WOMEN.test(me.raw)) plus('woman', 'people');
   if (opt.mix) for (const p of taste.past(q, 2)) plus(p.extra, p.q);
-  return qs; }
+  return qs.flatMap(variants).slice(0, 8); }
 async function fetchPage(me) {
   me.busy = true; const late = [], start = Date.now(); let painted = me.page > 1;
   const add = l => { for (const r of l) { const k = r.img ? r.big || r.img : keyOf(r.url), old = me.all.get(k); if (old) { old.hits = (old.hits || 1) + 1; if (!old.snip && r.snip) old.snip = r.snip; if (r.date && !old.date) old.date = r.date; continue; }
@@ -101,11 +101,11 @@ async function pump(me) {
 }
 async function check(me, r) {
   if (me.kind === 'web') {
-    const p = [...me.q.phrases]; if (p.length) { const v = await timeout(API('/verify', {u: r.check || r.url, p: p.join('\u0001'), n: me.q.not.join('\u0001')}), 24000).catch(() => ({ok: null}));
-      const here = p.every(x => wordRe(x).test(r.title + ' ' + r.snip));
+    const p = [...me.q.phrases], alt = me.q.alts.length ? [...me.q.alts, ...me.q.any] : []; if (p.length || alt.length) { const v = await timeout(API('/verify', {u: r.check || r.url, p: p.join('\u0001'), a: alt.join('\u0001'), n: me.q.not.join('\u0001')}), 24000).catch(() => ({ok: null}));
+      const in_ = x => wordRe(x).test(r.title + ' ' + r.snip), here = p.every(in_) && (!alt.length || alt.some(in_));
       if (v.ok === true) { r.exact = 'yes'; if (v.snip) r.snip = '…' + v.snip + '…'; } else if (here) r.exact = 'yes'; else { hide(me, r, v.ok === false ? 'notexact' : 'unchecked'); return; } }
   } else {
-    const p = me.q.phrases; if (p.length && !p.every(x => wordRe(x).test([r.title, r.ctx, r.tags, decodeURIComponent(r.url.replace(/%(?!2[0-9])/g, '')).replace(/[-_+/]/g, ' ')].join(' ')))) { hide(me, r, 'notexact'); return; }
+    const p = me.q.phrases, alt = me.q.alts.length ? [...me.q.alts, ...me.q.any] : [], in_ = x => wordRe(x).test([r.title, r.ctx, r.tags, decodeURIComponent(r.url.replace(/%(?!2[0-9])/g, '')).replace(/[-_+/]/g, ' ')].join(' ')); if (!p.every(in_) || (alt.length && !alt.some(in_))) { hide(me, r, 'notexact'); return; }
     if (r.loose) { r.pos += 10; }
     const need = scanNeeds(r, opt) + (taste.on ? 'e' : '') || 'e'; const s = await timeout(API('/scan', {u: r.img, do: need}), 40000).catch(() => null); if (me.dead) return;
     if (s?.w) { r.w = s.w; r.h = s.h; if (s.w < 80 || s.h < 80) { hide(me, r, 'broken'); return; } if (s.e) r.vec = unpack(s.e); r.sig = s.sig; r.scan = s; }
@@ -116,7 +116,7 @@ async function check(me, r) {
 const unpack = s => { const b = atob(s), a = new Array(b.length); for (let i = 0; i < a.length; i++) a[i] = (b.charCodeAt(i) << 24 >> 24) / 400; return a; };
 
 /* ---------- drawing results ---------- */
-function mark(text, q) { const ws = [...q.phrases, ...q.words, ...q.any].filter(w => w.length > 1); if (!ws.length) return [text]; const re = new RegExp('(' + ws.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig'); return String(text).split(re).map((p, i) => i % 2 ? h('mark', {}, p) : p); }
+function mark(text, q) { const ws = [...q.phrases, ...q.alts, ...q.words, ...q.any].filter(w => w.length > 1); if (!ws.length) return [text]; const re = new RegExp('(' + ws.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig'); return String(text).split(re).map((p, i) => i % 2 ? h('mark', {}, p) : p); }
 const meter = r => { const n = Math.round((r.why?.obsc ?? obscurity(r)) * 5); return h('span.deep', {role: 'img', 'aria-label': `Obscurity ${n} of 5`}, [1, 2, 3, 4, 5].map(i => h(i <= n ? 'b.f' : 'b'))); };
 function webCard(r, q) { return h('article.res', {}, h('div.where', {}, h('span', {}, r.host + (r.date ? ' · ' + r.date : '')), meter(r), r.dead && h('span.tag', {}, 'Archived'), r.exact && h('span.tag', {}, 'Exact ✓')),
     h('a.t', {href: r.url, onclick: e => { e.preventDefault(); open_(r, q); }}, r.title.trim() || r.host), h('div.s', {}, mark(r.snip || '', q)), r.via && r.via !== 'people' && h('p.dim.small', {}, 'From your past search: ' + r.via),
@@ -139,7 +139,7 @@ function save(x) { saved = [{...x, t: Date.now()}, ...saved.filter(s => s.url !=
 
 const WHY = {ai: ['AI images', 'AI'], people: ['Wrong people for your filter', 'people'], empty: ['Nobody in the picture', 'with nobody in them'], explicit: ['Explicit', 'explicit'], big: ['Sites too big for this depth', 'too mainstream'], notexact: ["Phrase isn't on the page", 'not exact'], unchecked: ["Couldn't open to check the phrase", 'uncheckable'], query: ["Didn't fit your search terms", 'off-query'], blocked: ['Sites you blocked', 'blocked'], broken: ['Broken pictures', 'broken'], never: ['Never shown', 'never shown']};
 function drawTally(me) { if (S !== me || tab !== 'search') return; const el = $('#tally'); if (!el) return; const n = Object.entries(me.hidden).filter(([, l]) => l.length), left = me.queue?.length || 0, working = me.busy || me.pumping;
-  el.replaceChildren(h('span' + (working && !me.shown.length ? '.busy' : ''), {}, me.shown.length ? `${me.shown.length} shown` : working ? me.kind === 'image' ? 'Digging and checking pictures' : me.q.phrases.length ? 'Digging and opening pages to check the phrase' : 'Digging' : 'Nothing survived'), n.length ? h('span', {}, ' · ', h('u', {}, 'hidden: ' + n.sort((a, b) => b[1].length - a[1].length).slice(0, 3).map(([k, l]) => `${l.length} ${WHY[k][1]}`).join(', '))) : '');
+  el.replaceChildren(h('span' + (working && !me.shown.length ? '.busy' : ''), {}, me.shown.length ? `${me.shown.length} shown` : working ? me.kind === 'image' ? 'Digging and checking pictures' : me.q.phrases.length + me.q.alts.length ? 'Digging and opening pages to check the phrase' : 'Digging' : 'Nothing survived'), n.length ? h('span', {}, ' · ', h('u', {}, 'hidden: ' + n.sort((a, b) => b[1].length - a[1].length).slice(0, 3).map(([k, l]) => `${l.length} ${WHY[k][1]}`).join(', '))) : '');
   const f = $('#foot'); if (!f) return; f.replaceChildren(); if (working && me.shown.length) f.append(h('p.dim.busy', {}, 'Still digging')); if (!working) { if (!me.shown.length) f.append(h('p', {}, tip(me)));
     const once = Object.values(me.kind === 'web' ? WEB : IMAGES).every(s => s.once); f.append(h('div.row', {style: 'margin:16px 0'}, left ? h('button.go.grow', {onclick: () => { me.cap += me.kind === 'web' ? 20 : 24; pump(me); drawTally(me); }}, 'Show more') : !once && h('button.go.grow', {onclick: () => { me.page++; me.cap += 20; fetchPage(me); drawTally(me); }}, 'Dig deeper')), elsewhere(me)); } }
 const tip = me => { const H = me.hidden, c = k => H[k]?.length || 0; if (c('empty')) return `${c('empty')} pictures had nobody in them. Tap the bar above to see them.`; if (c('unchecked') + c('notexact') > 4) return 'No page had that exact phrase. Drop the quotes to see near misses.'; if (c('big') > 4) return 'Everything found was on bigger sites. Try a shallower depth.'; if (c('query') > 4) return 'Your advanced terms ruled everything out. Loosen one of them.'; return 'Try fewer or different words. Small indexes like simple searches.'; };

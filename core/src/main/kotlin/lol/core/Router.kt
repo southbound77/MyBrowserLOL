@@ -49,10 +49,11 @@ class Router(private val cache: File, private val asset: (String) -> ByteArray, 
         if (!(r.type.contains("text") || r.type.contains("html") || r.type.contains("xml") || r.type.isEmpty())) return json(mapOf("ok" to null))
         val html = Net.text(r); val text = Page.plain(html); val low = Page.norm(text)
         val want = q["p"].orEmpty().split('\u0001').filter { it.isNotBlank() }; val not = q["n"].orEmpty().split('\u0001').filter { it.isNotBlank() }
-        val at = want.map { Page.has(low, it) }
-        val ok = at.all { it >= 0 } && not.none { Page.has(low, it) >= 0 }
+        val any = q["a"].orEmpty().split('\u0001').filter { it.isNotBlank() } // at least one of these
+        val at = want.map { Page.has(low, it) }; val hit = any.map { Page.has(low, it) }.firstOrNull { it >= 0 }
+        val ok = at.all { it >= 0 } && (any.isEmpty() || hit != null) && not.none { Page.has(low, it) >= 0 }
         // norm() keeps length except where whitespace was already collapsed, so the offset lines up
-        val snip = at.firstOrNull { it >= 0 }?.let { text.substring(max0(it - 90), minOf(text.length, it + want[0].length + 110)) }
+        val snip = (hit ?: at.firstOrNull { it >= 0 })?.let { text.substring(minOf(text.length, max0(it - 90)), minOf(text.length, it + 130)) }
         if (!ok && r.truncated) return json(mapOf("ok" to null))
         return json(mapOf("ok" to ok, "snip" to snip, "title" to Page.title(html)))
     }
